@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вайб Трекер времени (Toggl Style)</title>
+    <style>
+        :root {
+            --bg-color: #121214;
+            --card-bg: #1a1a1e;
+            --text-color: #e1e1e6;
+            --accent-color: #00b37e;
+            --work-color: #f75a68;
+            --hud-bg: #202024;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* HUD Панель */
+        .hud {
+            display: flex;
+            justify-content: space-around;
+            background: var(--hud-bg);
+            width: 100%;
+            max-width: 900px;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            border: 1px solid #323238;
+        }
+        .hud-item { text-align: center; }
+        .hud-value { font-size: 20px; font-weight: bold; color: var(--accent-color); }
+        .hud-label { font-size: 12px; color: #8d8d99; text-transform: uppercase; margin-top: 4px; }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            width: 100%;
+            max-width: 900px;
+        }
+
+        @media (max-width: 768px) {
+            .dashboard { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            display: flex;
+            flex-direction: column;
+        }
+
+        h2 { margin-top: 0; font-size: 20px; border-bottom: 1px solid #323238; padding-bottom: 12px; margin-bottom: 20px; }
+
+        /* Стили трекера */
+        .input-group { display: flex; gap: 8px; margin-bottom: 20px; }
+        input { flex: 1; padding: 12px; background: #202024; border: 1px solid #323238; border-radius: 6px; color: #fff; font-size: 14px; }
+        button { padding: 12px 16px; background: var(--accent-color); border: none; border-radius: 6px; color: #fff; font-weight: bold; cursor: pointer; }
+        .habit-list { list-style: none; padding: 0; margin: 0; }
+        .habit-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; background: #202024; border-radius: 6px; margin-bottom: 8px; border: 1px solid #28282e; }
+        .habit-info { display: flex; align-items: center; gap: 10px; width: 80%; }
+        .habit-details { display: flex; flex-direction: column; }
+        .time-spent { font-size: 12px; color: #8d8d99; margin-top: 2px; }
+        .completed { text-decoration: line-through; opacity: 0.5; }
+        .btn-focus { background: #323238; color: #fff; padding: 6px 10px; font-size: 12px; border-radius: 4px; }
+        .btn-focus.active { background: var(--work-color); }
+        .btn-delete { background: transparent; color: var(--work-color); padding: 6px; }
+
+        /* Стили Toggl-таймера */
+        .timer-container { text-align: center; justify-content: center; }
+        .current-task { font-size: 15px; color: #8d8d99; margin-bottom: 5px; min-height: 22px; }
+        .timer-display { font-size: 72px; font-weight: bold; margin: 15px 0; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+        .controls { display: flex; gap: 12px; justify-content: center; }
+        .control-btn { padding: 14px 32px; border-radius: 8px; font-size: 16px; font-weight: bold; width: 140px; }
+        #startBtn { background: var(--accent-color); color: #fff; }
+        #startBtn.running { background: var(--work-color); }
+    </style>
+</head>
+<body>
+<!-- ВЫНЕСЕННЫЙ HUD -->
+<div class="hud">
+    <div class="hud-item">
+        <div class="hud-value" id="hudTotalTime">00:00</div>
+        <div class="hud-label">Время за сегодня</div>
+    </div>
+    <div class="hud-item">
+        <div class="hud-value" id="hudSessions">0</div>
+        <div class="hud-label">Всего сессий</div>
+    </div>
+</div>
+
+<div class="dashboard">
+    <!-- ТРЕКЕР ПРИВЫЧЕК -->
+    <div class="card">
+        <h2>📝 Задачи и привычки</h2>
+        <div class="input-group">
+            <input type="text" id="habitInput" placeholder="Что нужно сделать сегодня?">
+            <button onclick="addHabit()">+</button>
+        </div>
+        <ul id="habitList" class="habit-list"></ul>
+    </div>
+
+    <!-- TOGGL СЕКУНДОМЕР -->
+    <div class="card timer-container">
+        <h2>⏱ Тайм-трекер</h2>
+        <div class="current-task" id="currentTask">Выберите задачу для трекинга</div>
+        <div class="timer-display" id="timer">00:00:00</div>
+        <div class="controls">
+            <button class="control-btn" id="startBtn" onclick="toggleTimer()">Старт</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let habits = JSON.parse(localStorage.getItem('toggl_habits')) || [];
+    let totalSecondsToday = parseInt(localStorage.getItem('toggl_total_time')) || 0;
+    let totalSessions = parseInt(localStorage.getItem('toggl_sessions')) || 0;
+    let activeFocusIndex = null;
+
+    // Форматирование секунд в читаемый вид (ЧЧ:ММ:СС)
+    function formatTime(totalSeconds) {
+        const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+        const mins = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+        const secs = (totalSeconds % 60).toString().padStart(2, '0');
+        return `${hrs}:${mins}:${secs}`;
+    }
+
+    function formatTimeShort(totalSeconds) {
+        if(totalSeconds === 0) return '0 сек';
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        const secs = totalSeconds % 60;
+        return `${hrs > 0 ? hrs + ' ч ' : ''}${mins > 0 ? mins + ' мин ' : ''}${secs > 0 ? secs + ' сек' : ''}`;
+    }
+
+    function updateHUD() {
+        document.getElementById('hudTotalTime').textContent = formatTime(totalSecondsToday).substring(3); // ММ:СС в HUD
+        document.getElementById('hudSessions').textContent = totalSessions;
+        localStorage.setItem('toggl_total_time', totalSecondsToday);
+        localStorage.setItem('toggl_sessions', totalSessions);
+    }
+
+    function renderHabits() {
+        const list = document.getElementById('habitList');
+        list.innerHTML = '';
+        
+        habits.forEach((habit, index) => {
+            const li = document.createElement('li');
+            li.className = 'habit-item';
+            li.innerHTML = `
+                <div class="habit-info">
+                    <input type="checkbox" ${habit.completed ? 'checked' : ''} onchange="toggleHabit(${index})">
+                    <div class="habit-details">
+                        <span class="${habit.completed ? 'completed' : ''}">${habit.text} (🔥 ${habit.streak})</span>
+                        <span class="time-spent">⏱ Натрекано: ${formatTimeShort(habit.timeSpent)}</span>
+                    </div>
+                </div>
+                <div>
+                    <button class="btn-focus ${activeFocusIndex === index ? 'active' : ''}" onclick="setFocusHabit(${index})">Трек</button>
+                    <button class="btn-delete" onclick="deleteHabit(${index})">✕</button>
+                </div>
+            `;
+            list.appendChild(li);
+        });
+        localStorage.setItem('toggl_habits', JSON.stringify(habits));
+        updateHUD();
+    }
+
+    function addHabit() {
+        const input = document.getElementById('habitInput');
+        if (input.value.trim()) {
+            habits.push({ text: input.value.trim(), completed: false, streak: 0, timeSpent: 0, lastChecked: null });
+            input.value = '';
+            renderHabits();
+        }
+    }
+
+    // Правильный подсчет страйков (только 1 раз в день)
+    function toggleHabit(index) {
+        const habit = habits[index];
+        habit.completed = !habit.completed;
+        
+        if (habit.completed) {
+            const today = new Date().toDateString();
+            if (habit.lastChecked !== today) {
+                habit.streak += 1;
+                habit.lastChecked = today;
+            }
+        } else {
+            // Если сняли галочку в тот же день, уменьшаем страйк обратно
+            if(habit.streak > 0) habit.streak -= 1;
+            habit.lastChecked = null;
+        }
+        renderHabits();
+    }
+
+    function deleteHabit(index) {
+        if (activeFocusIndex === index) stopTimerAndSave();
+        habits.splice(index, 1);
+        renderHabits();
+    }
+
+    function setFocusHabit(index) {
+        if (timerInterval) {
+            alert("Сначала остановите текущий таймер!");
+            return;
+        }
+        activeFocusIndex = index;
+        document.getElementById('currentTask').textContent = `Текущий трек: ${habits[index].text}`;
+        renderHabits();
+    }
+
+    // --- ЛОГИКА СЕКУНДОМЕРА (TOGGL) ---
+    let timerInterval = null;
+    let secondsElapsed = 0;
+
+    function toggleTimer() {
+        const startBtn = document.getElementById('startBtn');
+        
+        if (activeFocusIndex === null) {
+            alert("Выберите задачу нажатием на кнопку 'Трек' перед стартом!");
+            return;
+        }
+
+        if (timerInterval) {
+            // ОСТАНОВКА И СХРАНЕНИЕ ВРЕМЕНИ
+            stopTimerAndSave();
+        } else {
+            // СТАРТ ТАЙМЕРА ВПЕРЕД
+            startBtn.textContent = 'Стоп';
+            startBtn.classList.add('running');
+            secondsElapsed = 0;
+            
+            timerInterval = setInterval(() => {
+                secondsElapsed++;
+                document.getElementById('timer').textContent = formatTime(secondsElapsed);
+            }, 1000);
+        }
+    }
+
+
+function stopTimerAndSave() {
+clearInterval(timerInterval);
+timerInterval = null;
+const startBtn = document.getElementById('startBtn');
+startBtn.textContent = 'Старт';
+startBtn.classList.remove('running');
+if (secondsElapsed > 0 && activeFocusIndex !== null) {
+// Прибавляем время к задаче
+habits[activeFocusIndex].timeSpent += secondsElapsed;
+// Прибавляем в общую статистику HUD
+totalSecondsToday += secondsElapsed;
+totalSessions += 1;
+}
+secondsElapsed = 0;
+document.getElementById('timer').textContent = "00:00:00";
+renderHabits();
+}
+renderHabits();
+
+</script>
+</body>
+</html>

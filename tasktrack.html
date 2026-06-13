@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вайб Трекер Привычек</title>
+    <style>
+        :root {
+            --bg-color: #121214;
+            --card-bg: #1a1a1e;
+            --text-color: #e1e1e6;
+            --accent-color: #00b37e;
+            --danger-color: #f75a68;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+            margin: 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 480px;
+            background: var(--card-bg);
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+        }
+
+        h1 { margin-top: 0; font-size: 24px; text-align: center; }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 24px;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            background: #202024;
+            border: 1px solid #323238;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 12px 20px;
+            background: var(--accent-color);
+            border: none;
+            border-radius: 6px;
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        .habit-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .habit-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px;
+            background: #202024;
+            border-radius: 6px;
+            margin-bottom: 8px;
+        }
+
+        .habit-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .habit-text.completed {
+            text-decoration: line-through;
+            opacity: 0.5;
+        }
+
+        .btn-delete {
+            background: transparent;
+            color: var(--danger-color);
+            padding: 6px 12px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📝 Мои Привычки</h1>
+    <div class="input-group">
+        <input type="text" id="habitInput" placeholder="Новая привычка...">
+        <button onclick="addHabit()">+ Добавить</button>
+    </div>
+    <ul id="habitList" class="habit-list"></ul>
+</div>
+
+<script>
+    // Загружаем привычки из памяти браузера или создаем пустой массив
+    let habits = JSON.parse(localStorage.getItem('habits')) || [];
+
+    // Функция отрисовки списка на экране
+    function renderHabits() {
+        const list = document.getElementById('habitList');
+        list.innerHTML = '';
+        
+        habits.forEach((habit, index) => {
+            const li = document.createElement('li');
+            li.className = 'habit-item';
+            li.innerHTML = `
+                <div class="habit-info">
+                    <input type="checkbox" ${habit.completed ? 'checked' : ''} onchange="toggleHabit(${index})">
+                    <span class="habit-text ${habit.completed ? 'completed' : ''}">${habit.text}</span>
+                </div>
+                <button class="btn-delete" onclick="deleteHabit(${index})">Удалить</button>
+            `;
+            list.appendChild(li);
+        });
+        
+        // Сохраняем актуальное состояние в localStorage
+        localStorage.setItem('habits', JSON.stringify(habits));
+    }
+
+    // Функция добавления новой привычки
+    function addHabit() {
+        const input = document.getElementById('habitInput');
+        const text = input.value.trim();
+        if (text) {
+            habits.push({ text, completed: false });
+            input.value = '';
+            renderHabits();
+        }
+    }
+
+    // Переключение статуса выполнено/не выполнено
+    function toggleHabit(index) {
+        habits[index].completed = !habits[index].completed;
+        renderHabits();
+    }
+
+    // Удаление привычки
+    function deleteHabit(index) {
+        habits.splice(index, 1);
+        renderHabits();
+    }
+
+    // Первый запуск при загрузке страницы
+    renderHabits();
+</script>
+
+</body>
+</html>
